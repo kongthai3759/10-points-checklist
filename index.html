@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>แบบฟอร์มการตรวจความพร้อมของยานพาหนะก่อนเดินทาง</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        @media print {
+            body { background-color: white; }
+            .no-print { display: none !important; }
+            .print-container { box-shadow: none !important; margin: 0 !important; padding: 0 !important; max-width: 100% !important; border: none !important; }
+            input[type="text"], input[type="date"], input[type="time"], textarea { 
+                border: none !important; 
+                border-bottom: 1px dotted #ec4899 !important; 
+                border-radius: 0 !important; 
+                background: transparent !important; 
+                padding: 0 !important; 
+            }
+            .page-break { page-break-before: always; }
+            table { page-break-inside: auto; }
+            tr { page-break-inside: avoid; page-break-after: auto; }
+            thead { display: table-header-group; }
+            tfoot { display: table-footer-group; }
+        }
+        .prose strong { color: #581c87; }
+        .prose ul { list-style-type: disc; padding-left: 1.5rem; margin-top: 0.5rem; margin-bottom: 0.5rem; }
+        .prose li { margin-bottom: 0.25rem; }
+    </style>
+</head>
+<body class="min-h-screen bg-pink-50 py-8 font-sans text-gray-800">
+
+    <div id="toast-notification" class="fixed top-4 right-4 bg-white border-l-4 border-green-500 shadow-lg px-6 py-4 rounded-r-lg hidden z-50 transition-opacity duration-300 flex items-center gap-3">
+        <div id="toast-icon-container">
+            <i data-lucide="check-circle" class="text-green-500 w-6 h-6"></i>
+        </div>
+        <span id="toast-message" class="text-gray-700 font-medium">ทำรายการสำเร็จ</span>
+        <button onclick="document.getElementById('toast-notification').classList.add('hidden')" class="ml-4 text-gray-400 hover:text-gray-600">
+            <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+    </div>
+
+    <div class="max-w-5xl mx-auto mb-4 flex flex-wrap justify-end gap-3 px-4 no-print">
+        <button onclick="analyzeWithGemini()" id="btn-ai" class="flex items-center gap-2 bg-purple-600 hover:bg-purple-700 text-white px-6 py-2 rounded-lg shadow-md transition-colors font-bold">
+            ✨ วิเคราะห์ผลด้วย AI
+        </button>
+        <button onclick="submitToGoogleSheet()" id="btn-submit" class="flex items-center gap-2 bg-green-600 hover:bg-green-700 text-white px-6 py-2 rounded-lg shadow-md transition-colors">
+            <i data-lucide="save" class="w-5 h-5"></i>
+            บันทึกลง Google Sheet
+        </button>
+        <button onclick="window.print()" class="flex items-center gap-2 bg-pink-600 hover:bg-pink-700 text-white px-6 py-2 rounded-lg shadow-md transition-colors">
+            <i data-lucide="printer" class="w-5 h-5"></i>
+            พิมพ์ / บันทึกเป็น PDF
+        </button>
+    </div>
+
+    <div class="max-w-5xl mx-auto bg-white p-10 shadow-xl rounded-xl border-t-8 border-pink-500 print-container" id="form-container">
+        <div class="text-center mb-8 border-b-2 border-pink-200 pb-6">
+            <h1 class="text-2xl font-bold text-pink-700 mb-2">แบบฟอร์มการตรวจความพร้อมของยานพาหนะก่อนเดินทาง</h1>
+            <h2 class="text-lg text-pink-600 font-semibold">ตรวจรถ 10 จุด (DO / Don't)</h2>
+        </div>
+
+        <div class="mb-10 bg-pink-50/50 p-6 rounded-lg border border-pink-100">
+            <h3 class="text-lg font-bold text-pink-800 mb-4 border-l-4 border-pink-500 pl-3">สำหรับกรรมการคุมสอบ</h3>
+            <form id="header-form">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                    <div class="flex items-center gap-2">
+                        <label class="font-semibold whitespace-nowrap">วันที่ทำการตรวจ:</label>
+                        <input type="date" id="inspectDate" name="inspectDate" onchange="validateDateTime()" class="flex-1 border border-pink-200 rounded px-2 py-1 focus:outline-none focus:border-pink-500" />
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <label class="font-semibold whitespace-nowrap">เวลาตรวจ:</label>
+                        <input type="time" id="inspectTime" name="inspectTime" onchange="validateDateTime()" class="flex-1 border border-pink-200 rounded px-2 py-1 focus:outline-none focus:border-pink-500" />
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                    <div class="flex items-center gap-2 md:col-span-1">
+                        <label class="font-semibold whitespace-nowrap">เส้นทาง:</label>
+                        <input type="text" name="route" class="flex-1 border border-pink-200 rounded px-2 py-1 focus:outline-none focus:border-pink-500" />
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <label class="font-semibold whitespace-nowrap">หมายเลขรถ:</label>
+                        <input type="text" id="busNumber" name="busNumber" class="flex-1 border border-pink-200 rounded px-2 py-1 focus:outline-none focus:border-pink-500" />
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <label class="font-semibold whitespace-nowrap">ทะเบียน:</label>
+                        <input type="text" id="licensePlate" name="licensePlate" class="flex-1 border border-pink-200 rounded px-2 py-1 focus:outline-none focus:border-pink-500" />
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 mb-6">
+                    <label class="font-semibold whitespace-nowrap">เวลารถออก:</label>
+                    <input type="time" name="departureTime" class="border border-pink-200 rounded px-2 py-1 focus:outline-none focus:border-pink-500 w-48" />
+                </div>
+                <!-- ... Rest of the form remains identical ... -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6 border-t border-pink-200 pt-4">
+                    <div>
+                        <label class="font-semibold block mb-2">มาตรฐานรถ:</label>
+                        <div class="flex flex-wrap gap-4" id="bus-standard-container"></div>
+                    </div>
+                    <div>
+                        <label class="font-semibold block mb-2">ยี่ห้อรถ:</label>
+                        <div class="flex flex-wrap gap-4" id="bus-brand-container"></div>
+                    </div>
+                </div>
+                <div class="space-y-4 border-t border-pink-200 pt-4">
+                    <div>
+                        <div class="flex items-center gap-2 mb-2">
+                            <label class="font-semibold whitespace-nowrap">พนักงานขับรถคนที่ 1:</label>
+                            <input type="text" name="driver1Name" class="flex-1 border border-pink-200 rounded px-2 py-1 focus:outline-none focus:border-pink-500" />
+                        </div>
+                        <div class="flex flex-wrap items-center gap-x-6 gap-y-2 ml-4">
+                            <div class="flex items-center gap-2" id="d1-license-type-container">
+                                <label class="font-semibold text-sm">ชนิดใบอนุญาต:</label>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <label class="font-semibold text-sm">เลขที่ใบอนุญาต:</label>
+                                <input type="text" name="driver1LicenseNo" class="border border-pink-200 rounded px-2 py-1 text-sm w-32 focus:outline-none focus:border-pink-500" />
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <label class="font-semibold text-sm">วันหมดอายุ:</label>
+                                <input type="date" name="driver1LicenseExpiry" class="border border-pink-200 rounded px-2 py-1 text-sm focus:outline-none focus:border-pink-500" />
+                            </div>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2 mb-2">
+                            <label class="font-semibold whitespace-nowrap">พนักงานขับรถคนที่ 2:</label>
+                            <input type="text" name="driver2Name" class="flex-1 border border-pink-200 rounded px-2 py-1 focus:outline-none focus:border-pink-500" />
+                        </div>
+                        <div class="flex flex-wrap items-center gap-x-6 gap-y-2 ml-4">
+                            <div class="flex items-center gap-2" id="d2-license-type-container">
+                                <label class="font-semibold text-sm">ชนิดใบอนุญาต:</label>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <label class="font-semibold text-sm">เลขที่ใบอนุญาต:</label>
+                                <input type="text" name="driver2LicenseNo" class="border border-pink-200 rounded px-2 py-1 text-sm w-32 focus:outline-none focus:border-pink-500" />
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <label class="font-semibold text-sm">วันหมดอายุ:</label>
+                                <input type="date" name="driver2LicenseExpiry" class="border border-pink-200 rounded px-2 py-1 text-sm focus:outline-none focus:border-pink-500" />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="flex items-center gap-4 mt-6 border-t border-pink-200 pt-4">
+                    <label class="font-semibold">สมุดประจำรถ:</label>
+                    <label class="flex items-center gap-1 cursor-pointer"><input type="radio" name="logbook" value="มีและบันทึก" class="text-pink-600" /> มีและบันทึกข้อมูล</label>
+                    <label class="flex items-center gap-1 cursor-pointer"><input type="radio" name="logbook" value="ไม่มีการบันทึก" class="text-pink-600" /> ไม่มีการบันทึก</label>
+                    <label class="flex items-center gap-1 cursor-pointer"><input type="radio" name="logbook" value="ไม่มีสมุด" class="text-pink-600" /> ไม่มีสมุด</label>
+                </div>
+            </form>
+        </div>
+
+        <h3 class="text-xl font-bold text-pink-800 mb-4 border-l-4 border-pink-500 pl-3">รายการตรวจสอบ (Checklist)</h3>
+        <div class="overflow-x-auto mb-10">
+            <table class="w-full text-sm border-collapse border border-pink-300">
+                <thead>
+                    <tr class="bg-pink-600 text-white">
+                        <th class="border border-pink-700 p-2 w-16 text-center" rowspan="2">ตำแหน่ง</th>
+                        <th class="border border-pink-700 p-2 w-48 text-left" rowspan="2">รายการตรวจสอบ</th>
+                        <th class="border border-pink-700 p-2 min-w-[200px] text-left" rowspan="2">เกณฑ์การตรวจสอบ</th>
+                        <th class="border border-pink-700 p-2 text-center" colspan="3">ผลการตรวจสอบ</th>
+                        <th class="border border-pink-700 p-2 w-16 text-center" rowspan="2">คะแนน<br/>(ข้อละ 2)</th>
+                        <th class="border border-pink-700 p-2 text-center" colspan="2">DO / Don't Point</th>
+                    </tr>
+                    <tr class="bg-pink-500 text-white text-xs">
+                        <th class="border border-pink-700 p-1 w-14 text-center">ผ่าน</th>
+                        <th class="border border-pink-700 p-1 w-14 text-center">ไม่ผ่าน</th>
+                        <th class="border border-pink-700 p-1 w-14 text-center">ไม่เกี่ยว</th>
+                        <th class="border border-pink-700 p-1 w-20 text-center">แก้ไขก่อน</th>
+                        <th class="border border-pink-700 p-1 w-20 text-center">กลับมาแก้ไข</th>
+                    </tr>
+                </thead>
+                <tbody id="checklist-tbody"></tbody>
+            </table>
+        </div>
+
+        <div class="page-break"></div>
+
+        <h3 class="text-xl font-bold text-pink-800 mb-4 border-l-4 border-pink-500 pl-3 mt-8">สรุปคะแนนตรวจสอบรถโดยสาร</h3>
+        <div class="overflow-x-auto mb-6 w-full md:w-2/3 mx-auto">
+            <table class="w-full text-sm border-collapse border border-pink-300">
+                <thead>
+                    <tr class="bg-pink-100 text-pink-800">
+                        <th class="border border-pink-300 p-2 w-24 text-center">หมวดที่</th>
+                        <th class="border border-pink-300 p-2 text-left">ตำแหน่งตรวจสอบ</th>
+                        <th class="border border-pink-300 p-2 w-32 text-center">ผลคะแนนตรวจสอบ</th>
+                    </tr>
+                </thead>
+                <tbody id="summary-tbody"></tbody>
+            </table>
+        </div>
+
+        <div id="ai-analysis-section" class="mb-10 border-2 border-purple-300 bg-gradient-to-br from-purple-50 to-white rounded-xl p-6 hidden shadow-sm">
+            <h3 class="text-xl font-bold text-purple-800 mb-3 flex items-center gap-2 border-b border-purple-200 pb-2">
+                ✨ รายงานสรุปและแนวทางแก้ไขโดย AI (Gemini)
+            </h3>
+            <div id="ai-loading" class="hidden text-purple-600 flex items-center gap-3 py-4">
+                <i data-lucide="loader-2" class="w-6 h-6 animate-spin"></i> 
+                <span class="font-medium animate-pulse">กำลังวิเคราะห์ข้อมูลสภาพรถและวางแผนการบำรุงรักษา...</span>
+            </div>
+            <div id="ai-error" class="hidden text-red-600 bg-red-50 p-4 rounded-lg border border-red-200 mb-4"></div>
+            <div id="ai-content" class="text-gray-800 text-base prose prose-purple max-w-none"></div>
+        </div>
+
+        <div class="mt-8 border-t-2 border-pink-200 pt-8">
+            <div class="mb-8">
+                <label class="font-semibold block mb-2 text-pink-800">ข้อเสนอแนะ / เพิ่มเติม:</label>
+                <textarea id="comments" rows="3" class="w-full border border-pink-300 rounded-lg p-3 focus:outline-none focus:border-pink-500 bg-pink-50/30" placeholder="ระบุข้อเสนอแนะเพิ่มเติม..."></textarea>
+            </div>
+            <div class="flex justify-end mt-12 mb-4">
+                <div class="text-center w-64">
+                    <div class="border-b border-gray-400 mb-2 h-8"></div>
+                    <p class="text-gray-600 mb-1">(...................................................................)</p>
+                    <p class="font-bold text-pink-800">ลงชื่อผู้ตรวจ</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxUjtr87SK3vKy5mue83kQ6Ml7xHx50pKnDHPglDWrrRi1paD00YfRV0tNaI0tgirxO/exec';
+        const apiKey = ""; 
+
+        const checklistData = [
+          {
+            groupId: 1, groupName: "บริเวณด้านหน้าของยานพาหนะ",
+            items: [
+              { id: "1.1", name: "ตรวจสอบไฟส่องสว่าง", criteria: "ความสะอาดของโคมไฟ, หลอดไฟใช้ได้ทุกดวง", maxScore: 2 },
+              { id: "1.2", name: "ตรวจสอบใบปัดน้ำฝน", criteria: "เวลาปัดไม่มีเส้น, ใบปัดมีความยืดหยุ่นไม่มี, ความแข็งกระด้าน", maxScore: 2 },
+              { id: "1.3", name: "ป้ายสัญญาลักษณ์ และ แผ่นป้ายทะเบียน", criteria: "ติดสติ๊กเกอร์ถูกต้องตามข้อกำหนด, แผ่นป้ายทะเบียนถูกต้องและยึดแน่น,แผ่นป้ายการชำระภาษี ต่อทะเบียน และ กรมธรรม์ประกันภัยไม่หมดอายุ", maxScore: 2 },
+              { id: "1.4", name: "ตรวจสอบกระจกส่องหลังทั้งสองบาน", criteria: "ระดับมุมมองเห็นด้านหลังมากที่สุด, ไม่มีคราบสกปรก", maxScore: 2 },
+              { id: "1.5", name: "ความสะอาดกระจก", criteria: "ไม่มีคราบสกปรก, ไม่มีรอยแตกร้าว, ตรวจดูป้ายตามข้อกำหนดที่ติดตั้งในตำแหน่งที่ถูกต้อง", maxScore: 2 }
+            ]
+          },
+          {
+            groupId: 2, groupName: "บริเวณด้านข้างขวาล้อหน้าของยานพาหนะ",
+            items: [
+                { id: "2.1", name: "ยาง", criteria: "ดอกยางลึก 3 ม.ม., หน้ายางแก้มยาง มีมีรอยแตกหรือฉีกขาด", maxScore: 2 },
+                { id: "2.2", name: "กระทะล้อ", criteria: "กระทะล้อไม่แตกร้าว, นอตล้อไม่หลวม จำนวนครบถ้วนกระทะล้อไม่แตกร้าว", maxScore: 2 },
+                { id: "2.3", name: "ฝาครอบกระทะล้อ", criteria: "ความสะอาดฝาครอบ, การยึดติดแข็งแรง", maxScore: 2 },
+                { id: "2.4", name: "สภาพช่วงล่าง", criteria: "อุปกรณ์ถุงลมไม่มีรอยฉีกขาด, แท่นรองรับถุงลมไม่คดงอ", maxScore: 2 },
+                { id: "2.5", name: "ความสะอาดทั่งไป", criteria: "ซุ้มล้อมีความสะอาดไม่มีโคลนเกาะ, แผ่นตัวถังติดยึดแข็งแรง", maxScore: 2 }
+            ]
+          },
+          {
+            groupId: 3, groupName: "บริเวณด้านข้างขวาระหว่างล้อหน้าและล้อหลังของยานพาหนะ",
+            items: [
+                { id: "3.1", name: "สภาพตัวถัง", criteria: "ไม่มีรองรอยฉีกขาด, ไม่มีร่องรอยถลอก", maxScore: 2 },
+                { id: "3.2", name: "ช่องเก็บสัมภาระ", criteria: "บานประตูเปิด-ปิด ลื่นไหลไม่ติดขัด, ไม่มีรอยคราบน้ำภายในห้องเก็บสัมภาระ", maxScore: 2 },
+                { id: "3.3", name: "บานกระจก", criteria: "ทุกบานกระจกใส, ไม่มีคราบสกปรก, ไม่มีรอยแตกร้าว, กำหนดแผ่นกระจกช่องทางออกชัดเจน", maxScore: 2 },
+                { id: "3.4", name: "แผ่นป้ายสัญญาลักษณ์ต่าง ๆ", criteria: "ติดสติ๊กเกอร์ถูกต้องตาข้อกำหนด, แผ่นสติ๊กเกอร์ครบถ้วนไม่หลุดหรือฉีกขาด", maxScore: 2 },
+                { id: "3.5", name: "ความสะอาดทั่วไป", criteria: "ไม่มีคราบโคลนเลอะบริเวณตัวถัง", maxScore: 2 }
+            ]
+          },
+          {
+            groupId: 4, groupName: "บริเวณด้านข้างขวาล้อหลังของยานพาหนะ",
+            items: [
+                { id: "4.1", name: "ยาง", criteria: "ดอกยางลึก 3 ม.ม., หน้ายางแก้มยาง มีมีรอยแตกหรือฉีกขาด", maxScore: 2 },
+                { id: "4.2", name: "กระทะล้อ", criteria: "กระทะล้อไม่แตกร้าว, นอตล้อไม่หลวม จำนวนครบถ้วนกระทะล้อไม่แตกร้าว", maxScore: 2 },
+                { id: "4.3", name: "ฝาครอบกระทะล้อ", criteria: "ความสะอาดฝาครอบ, การยึดติดแข็งแรง", maxScore: 2 },
+                { id: "4.4", name: "สภาพช่วงล่าง", criteria: "อุปกรณ์ถุงลมไม่มีรอยฉีกขาด, แท่นรองรับถุงลมไม่คดงอ", maxScore: 2 },
+                { id: "4.5", name: "ความสะอาดทั่งไป", criteria: "ซุ้มล้อมีความสะอาดไม่มีโคลนเกาะ, แผ่นตัวถังติดยึดแข็งแรง", maxScore: 2 }
+            ]
+          },
+          {
+            groupId: 5, groupName: "บริเวณด้านหลังของยานพาหนะ",
+            items: [
+                { id: "5.1", name: "ตรวจสอบไฟส่องสว่าง", criteria: "ความสะอาดของโคมไฟ, หลอดไฟใช้ได้ทุกดวง, สัญญาณไฟเบรก, สัญญาณไฟเลี้ยว, สัญญาณไฟฉุกเฉิน", maxScore: 2 },
+                { id: "5.2", name: "ป้ายสัญญาลักษณ์ และแผ่นป้ายทะเบียน", criteria: "ติดสติ๊กเกอร์ถูกต้องตามกำหนด, แผ่นสติ๊กเกอร์ครบถ้วนไม่หลุดหรือฉีกขาด", maxScore: 2 },
+                { id: "5.3", name: "ตรวจสอบไฟส่องหลัง", criteria: "ความสะอาดของโคมไฟ, หลอดไฟใช้ได้ทุกดวง, สัญญาณไฟถอย/มีเสียงให้สัญญาณชัดเจน", maxScore: 2 },
+                { id: "5.4", name: "บานประตูห้องเครื่อง", criteria: "ปิดสนิทแน่นหนา, มือจับ เปิด -ปิด แข็งแรง", maxScore: 2 },
+                { id: "5.5", name: "ความสะอาดด้านหลัง", criteria: "ไม่มีคราบสกปรก, ไม่มีรอยแตกร้าว, ตรวจดูป้ายตามข้อกำหนดที่ติดตั้งในตำแหน่งที่ถูกต้อง", maxScore: 2 }
+            ]
+          },
+          {
+            groupId: 6, groupName: "บริเวณภายในห้องเครื่องของยานพาหนะ",
+            items: [
+                { id: "6.1", name: "น้ำมันเพาเวอร์", criteria: "อยู่ในระดับ MAX, สีน้ำมันต้องใสไม่ขุ่น, ไม่มีรอยรั่วหรือคราบบริเวณกระปุก", maxScore: 2 },
+                { id: "6.2", name: "น้ำมันหล่อลื่น", criteria: "อยู่ในระดับ MAX-  ไม่มีรอยรั่ว-  ฝาเติมน้ำมันปิดสนิท", maxScore: 2 },
+                { id: "6.3", name: "สายพานต่าง ๆ", criteria: "ความตึงของระยะสายพาน, ต้องไม่หลวมหรือตึงเกินไป, ไม่มีรอยแตกร้าว, ลูกลอกไม่มีรอย", maxScore: 2 },
+                { id: "6.4", name: "กรองอากาศ", criteria: "สภาพกรองไม่ยุบ, ผ้ากรองไม่หลุด", maxScore: 2 },
+                { id: "6.5", name: "น้ำยาหล่อเย็น", criteria: "อยู่ในระดับ MAX, สีน้ำต้องใสไม่ขุ่น, ไม่มีรอยรั่วหรือคราบบริเวณกระปุก", maxScore: 2 }
+            ]
+          },
+          {
+            groupId: 7, groupName: "บริเวณด้านข้างซ้ายล้อหลังของยานพาหนะ",
+            items: [
+                { id: "7.1", name: "ยาง", criteria: "ดอกยางลึก 3 ม.ม., หน้ายางแก้มยางมีรอยแตกหรือฉีกขาด", maxScore: 2 },
+                { id: "7.2", name: "กระทะล้อ", criteria: "กระทะล้อไม่แตกร้าว, นอตล้อไม่หลวมจำนวนครบถ้วน", maxScore: 2 },
+                { id: "7.3", name: "ฝาครอบกระทะล้อ", criteria: "ความสะอาดฝาครอบ, การยึดติดแข็งแรง", maxScore: 2 },
+                { id: "7.4", name: "สภาพช่วงล่าง", criteria: "อุปกรณ์ถุงลมไม่มีรอยฉีกขาด, แท่นรองรับถุงลมไม่คดงอ", maxScore: 2 },
+                { id: "7.5", name: "ความสะอาดทั่วไป", criteria: "ซุ้มล้อมีความสะอาดไม่มีโคลนเกาะ, แผ่นตัวถังติดยึดแข็งแรง", maxScore: 2 }
+            ]
+          },
+          {
+            groupId: 8, groupName: "บริเวณด้านข้างซ้ายและล้อหน้าซ้ายของยานพาหนะ",
+            items: [
+                { id: "8.1", name: "สภาพตัวถัง", criteria: "ไม่มีรองรอยฉีกขาด, ไม่มีร่องรอยถลอก", maxScore: 2 },
+                { id: "8.2", name: "ช่องเก็บสัมภาระ", criteria: "บานประตูเปิด-ปิด ลื่นไหลไม่ติดขัด, ไม่มีรอยคราบน้ำภายในห้องเก็บสัมภาระ", maxScore: 2 },
+                { id: "8.3", name: "บานกระจก", criteria: "ทุกบานกระจกใส, ไม่มีคราบสกปรก, ไม่มีรอยแตกร้าว, กำหนดแผ่นกระจกช่องทางออกชัดเจน", maxScore: 2 },
+                { id: "8.4", name: "แผ่นป้ายสัญญาลักษณ์ต่าง ๆ", criteria: "ติดสติ๊กเกอร์ถูกต้องตาข้อกำหนด, แผ่นสติ๊กเกอร์ครบถ้วนไม่หลุดหรือฉีกขาด", maxScore: 2 },
+                { id: "8.5", name: "ประตู ขึ้น-ลง", criteria: "เปิด-ปิด ใช้งานปกติ, ระบบนิรภัยใช้งานได้", maxScore: 2 },
+                { id: "8.6", name: "ยาง", criteria: "ดอกยางลึก 3 ม.ม., หน้ายางแก้มยางมีรอยแตกหรือฉีกขาด", maxScore: 2 },
+                { id: "8.7", name: "กระทะล้อ", criteria: "กระทะล้อไม่แตกร้าว, นอตล้อไม่หลวมจำนวนครบถ้วน", maxScore: 2 },
+                { id: "8.8", name: "ฝาครอบกระทะล้อ", criteria: "ความสะอาดฝาครอบ, การยึดติดแข็งแรง", maxScore: 2 },
+                { id: "8.9", name: "สภาพช่วงล่าง", criteria: "อุปกรณ์ถุงลมไม่มีรอยฉีกขาด, แท่นรองรับถุงลมไม่คดงอ", maxScore: 2 },
+                { id: "8.10", name: "ความสะอาดทั่วไป", criteria: "ซุ้มล้อมีความสะอาดไม่มีโคลนเกาะ, แผ่นตัวถังติดยึดแข็งแรง", maxScore: 2 }
+            ]
+          },
+          {
+            groupId: 9, groupName: "บริเวณภายในห้องโดยสาร",
+            items: [
+                { id: "9.1", name: "ถังดับเพลิง", criteria: "ระดับน้ำยาเข็มจะต้องชี้ในช่องสีเขียว, สายฉีดมีสภาพไม่ฉีกหรือพับงอ, อายุการใช้งาน, คันบีบ/สลัก/อยู่ในสภาพพร้อมใช้", maxScore: 2 },
+                { id: "9.2", name: "ค้อนนิรภัย(ทุบกระจก)", criteria: "สภาพพร้อมใช้งาน, ติดตั้งและมีครบตามข้อกำหนด", maxScore: 2 },
+                { id: "9.3", name: "เข็มขัดนิรภัย", criteria: "มีครบทุกที่นั่ง, สภาพพร้อมใช้งาน", maxScore: 2 },
+                { id: "9.4", name: "เบาะนั่งผู้โดยสาร", criteria: "ไม่มีคราบสกปรก, มีสภาพสมบูรณ์/ไม่ฉีกขาด", maxScore: 2 },
+                { id: "9.5", name: "ชุดช่องแอร์", criteria: "ไม่มีคราบสกปรก, สภาพไม่ชำรุด", maxScore: 2 },
+                { id: "9.6", name: "ช่องเก็บสัมภาระด้านบน", criteria: "ดอกยางลึก 3 ม.ม., หน้ายางแก้มยางมีรอยแตกหรือฉีกขาด", maxScore: 2 },
+                { id: "9.7", name: "ประตูฉุกเฉินด้านบนด้านหลัง", criteria: "กระทะล้อไม่แตกร้าว, นอตล้อไม่หลวมจำนวนครบถ้วน", maxScore: 2 },
+                { id: "9.8", name: "ไฟส่องสว่าง", criteria: "ความสะอาดฝาครอบ, การยึดติดแข็งแรง", maxScore: 2 },
+                { id: "9.9", name: "ความสะอาดห้องสุขภัณฑ์", criteria: "อุปกรณ์ถุงลมไม่มีรอยฉีกขาด, แท่นรองรับถุงลมไม่คดงอ", maxScore: 2 },
+                { id: "9.10", name: "ความสะอาดทั่วไป", criteria: "ซุ้มล้อมีความสะอาดไม่มีโคลนเกาะ, แผ่นตัวถังติดยึดแข็งแรง", maxScore: 2 }
+                ]
+          },
+          {
+            groupId: 10, groupName: "บริเวณภายในห้องบังคับยานพาหนะ",
+            items: [
+              { id: "10.1", name: "เบาะนั่ง", criteria: "ปรับเบาะ ปรับพวงมาลัยและกระจกมองข้างถ้าจำเป็น, ความมั่นคงแข็งแรงของที่นั่ง, น้ำหนักที่สามารถรองรับได้", maxScore: 2 },
+              { id: "10.2", name: "สตาร์ทเครื่องยนต์", criteria: "ฟังเสียงเครื่องยนต์เดินปกติ", maxScore: 2 },
+              { id: "10.3", name: "แผงควบคุม", criteria: "มาตรวัดต่างๆ ทำงานปกติ, สัญญาณบอกระดับน้ำมัน, ไม่มีสัญญาณไฟปรากฏหน้าแผงควบคุม ยกเว้นสัญญาณไฟเบรกมือ", maxScore: 2 },
+              { id: "10.4", name: "ปุ่มควบคุมสวิตช์ไฟบริเวณคอพวงมาลัย", criteria: "ก้านสวิตช์ปุ่มไฟส่องสว่างไฟสัญญาณ ก้านสวิตช์ปัดน้ำหน้ากระจกไม่หลวม, แตรใช้งานได้ปกติ", maxScore: 2 },
+              { id: "10.5", name: "อุปกรณ์เครื่องบันทึกการเดินทาง", criteria: "ตรวจสอบเครื่องบันทึกข้อมูลการเดินทาง (GPS) ใช้งานได้ปกติ", maxScore: 2 },
+              { id: "10.6", name: "เข็มขัดนิรภัย (Safety Belt)", criteria: "คาดเข็มขัดนิรภัย กดบล็อกวาล์วลงไม่มีการหลุดออกจากตัวล็อก การดึงกลับของสายเข็มขัดมีระบบล็อคที่เป็นจังหวะเมื่อมีแรงกระชาก", maxScore: 2 },
+              { id: "10.7", name: "ทดสอบระยะเบรก", criteria: "เคลื่อนตัวรถเพื่อทดสอบการทำงานของเบรก ทดสอบการดึงเบรกมือ", maxScore: 2 },
+              { id: "10.8", name: "ตำแหน่งเบรกจอด (P)", criteria: "ตรวจสอบเบรกจอดว่าอยู่ในตำแหน่งเปิดการทำงาน (ตำแหน่งล็อค)", maxScore: 2 },
+              { id: "10.9", name: "ตำแหน่งคันเกียร์", criteria: "คันเกียร์อยู่ในตำแหน่งว่าง มือบังคับคันเกียร์ไม่ชำรุด", maxScore: 2 },
+              { id: "10.10", name: "ความสะอาดทั่วไป", criteria: "ไม่มีอุปกรณ์หรือสิ่งของที่ไม่เกี่ยวข้องวางบริเวณคอนโซล ไม่มีคราบสกปรกและขยะ", maxScore: 2 }
+            ]
+          }
+        ];
+
+        let results = {}; 
+        let scores = {};  
+        let actions = {}; 
+
+        function showNotification(message, isError = false) {
+            const toast = document.getElementById('toast-notification');
+            const msgSpan = document.getElementById('toast-message');
+            const iconContainer = document.getElementById('toast-icon-container');
+            
+            msgSpan.innerText = message;
+            
+            if (isError) {
+                toast.classList.replace('border-green-500', 'border-red-500');
+                iconContainer.innerHTML = '<i data-lucide="alert-circle" class="text-red-500 w-6 h-6"></i>';
+            } else {
+                toast.classList.replace('border-red-500', 'border-green-500');
+                iconContainer.innerHTML = '<i data-lucide="check-circle" class="text-green-500 w-6 h-6"></i>';
+            }
+            
+            lucide.createIcons();
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 5000);
+        }
+
+        // --- Date & Time Validation Logic ---
+        function validateDateTime() {
+            const dateInput = document.getElementById('inspectDate');
+            const timeInput = document.getElementById('inspectTime');
+            
+            const now = new Date();
+            const todayStr = now.toISOString().split('T')[0]; // YYYY-MM-DD
+            const currentHour = now.getHours();
+            const currentMin = now.getMinutes();
+
+            // 1. Prevent Past Dates
+            if (dateInput.value < todayStr) {
+                showNotification("ไม่สามารถบันทึกวันที่ย้อนหลังได้", true);
+                dateInput.value = todayStr;
+            }
+
+            // 2. Prevent Past Times (Only if date is today)
+            if (dateInput.value === todayStr && timeInput.value) {
+                const [selHour, selMin] = timeInput.value.split(':').map(Number);
+                
+                if (selHour < currentHour || (selHour === currentHour && selMin < currentMin)) {
+                    showNotification("ไม่สามารถบันทึกเวลาย้อนหลังได้", true);
+                    // Reset to current time
+                    timeInput.value = `${String(currentHour).padStart(2, '0')}:${String(currentMin).padStart(2, '0')}`;
+                }
+            }
+        }
+
+        function setupDateTimeDefaults() {
+            const dateInput = document.getElementById('inspectDate');
+            const timeInput = document.getElementById('inspectTime');
+            const now = new Date();
+            
+            // Set minimum selectable date to today
+            const todayStr = now.toISOString().split('T')[0];
+            dateInput.setAttribute('min', todayStr);
+            
+            // Default values
+            dateInput.value = todayStr;
+            timeInput.value = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        }
+
+        function renderFormFields() {
+            const busStdContainer = document.getElementById('bus-standard-container');
+            ['ม.4ก', 'ม.4ข', 'ม.4พ', 'ม.1ก', 'ม.1ข', 'ม.2'].forEach(type => {
+                busStdContainer.innerHTML += `<label class="flex items-center gap-1 cursor-pointer"><input type="radio" name="busStandard" value="${type}" class="text-pink-600 focus:ring-pink-500" /> ${type}</label>`;
+            });
+            const busBrandContainer = document.getElementById('bus-brand-container');
+            ['VOLVO', 'BENZ', 'MAN', 'SCANIA'].forEach(brand => {
+                busBrandContainer.innerHTML += `<label class="flex items-center gap-1 cursor-pointer"><input type="radio" name="busBrand" value="${brand}" class="text-pink-600 focus:ring-pink-500" /> ${brand}</label>`;
+            });
+            const licenseTypes = ['ท.1', 'ท.2', 'ท.3', 'ท.4', 'อื่นๆ'];
+            const d1Cont = document.getElementById('d1-license-type-container');
+            const d2Cont = document.getElementById('d2-license-type-container');
+            licenseTypes.forEach(type => {
+                d1Cont.innerHTML += `<label class="flex items-center gap-1 text-sm cursor-pointer"><input type="radio" name="driver1LicenseType" value="${type}" class="text-pink-600 focus:ring-pink-500" /> ${type}</label>`;
+                d2Cont.innerHTML += `<label class="flex items-center gap-1 text-sm cursor-pointer"><input type="radio" name="driver2LicenseType" value="${type}" class="text-pink-600 focus:ring-pink-500" /> ${type}</label>`;
+            });
+        }
+
+        function renderTables() {
+            const tbody = document.getElementById('checklist-tbody');
+            const summaryTbody = document.getElementById('summary-tbody');
+            let tableHTML = '';
+            let summaryHTML = '';
+
+            checklistData.forEach(group => {
+                tableHTML += `<tr class="bg-pink-100 font-semibold"><td colspan="9" class="border border-pink-300 p-2 text-pink-800">หมวดที่ ${group.groupId}: ${group.groupName}</td></tr>`;
+                group.items.forEach(item => {
+                    const escId = `'${item.id}'`;
+                    tableHTML += `
+                        <tr class="hover:bg-pink-50">
+                            <td class="border border-pink-300 p-2 text-center align-top font-medium">${item.id}</td>
+                            <td class="border border-pink-300 p-2 align-top">${item.name}</td>
+                            <td class="border border-pink-300 p-2 align-top text-gray-600 text-xs">${item.criteria}</td>
+                            <td class="border border-pink-300 p-2 text-center align-middle cursor-pointer" onclick="handleResultChange(${escId}, 'pass', ${group.groupId})"><input type="radio" name="res_${item.id}" id="pass_${item.id}" class="w-4 h-4 text-green-500 cursor-pointer pointer-events-none" /></td>
+                            <td class="border border-pink-300 p-2 text-center align-middle cursor-pointer bg-red-50/30" onclick="handleResultChange(${escId}, 'fail', ${group.groupId})"><input type="radio" name="res_${item.id}" id="fail_${item.id}" class="w-4 h-4 text-red-500 cursor-pointer pointer-events-none" /></td>
+                            <td class="border border-pink-300 p-2 text-center align-middle cursor-pointer bg-gray-50" onclick="handleResultChange(${escId}, 'na', ${group.groupId})"><input type="radio" name="res_${item.id}" id="na_${item.id}" class="w-4 h-4 text-gray-400 cursor-pointer pointer-events-none" /></td>
+                            <td class="border border-pink-300 p-2 text-center font-bold text-pink-600 align-middle" id="score_${item.id}">-</td>
+                            <td class="border border-pink-300 p-2 text-center align-middle opacity-30" id="td_fix_before_${item.id}" onclick="handleActionChange(${escId}, 'fix_before')"><input type="radio" name="act_${item.id}" id="fix_before_${item.id}" disabled class="w-4 h-4 text-orange-500 cursor-pointer pointer-events-none" /></td>
+                            <td class="border border-pink-300 p-2 text-center align-middle opacity-30" id="td_fix_later_${item.id}" onclick="handleActionChange(${escId}, 'fix_later')"><input type="radio" name="act_${item.id}" id="fix_later_${item.id}" disabled class="w-4 h-4 text-yellow-500 cursor-pointer pointer-events-none" /></td>
+                        </tr>
+                    `;
+                });
+                tableHTML += `
+                    <tr class="bg-pink-200 font-bold text-pink-900">
+                        <td colspan="6" class="border border-pink-400 p-2 text-right">รวมคะแนนหมวดที่ ${group.groupId}:</td>
+                        <td class="border border-pink-400 p-2 text-center text-base" id="group_score_${group.groupId}">0</td>
+                        <td colspan="2" class="border border-pink-400 p-2"></td>
+                    </tr>
+                `;
+                summaryHTML += `
+                    <tr class="hover:bg-pink-50">
+                        <td class="border border-pink-300 p-2 text-center font-medium">${group.groupId}</td>
+                        <td class="border border-pink-300 p-2">${group.groupName}</td>
+                        <td class="border border-pink-300 p-2 text-center font-bold text-pink-600 bg-pink-50/50" id="sum_group_score_${group.groupId}">0</td>
+                    </tr>
+                `;
+            });
+            tableHTML += `<tr class="bg-pink-600 text-white font-bold text-base"><td colspan="6" class="border border-pink-700 p-3 text-right">รวมคะแนนทั้งสิ้น:</td><td class="border border-pink-700 p-3 text-center" id="total_score_main">0</td><td colspan="2" class="border border-pink-700 p-3"></td></tr>`;
+            summaryHTML += `<tr class="bg-pink-200 text-pink-900 font-bold"><td colspan="2" class="border border-pink-300 p-3 text-right">คะแนนรวมสุทธิ:</td><td class="border border-pink-300 p-3 text-center text-lg" id="total_score_summary">0</td></tr>`;
+            tbody.innerHTML = tableHTML;
+            summaryTbody.innerHTML = summaryHTML;
+            lucide.createIcons();
+        }
+
+        window.handleResultChange = function(itemId, result, groupId) {
+            results[itemId] = result;
+            document.getElementById(`pass_${itemId}`).checked = (result === 'pass');
+            document.getElementById(`fail_${itemId}`).checked = (result === 'fail');
+            document.getElementById(`na_${itemId}`).checked = (result === 'na');
+            let scoreVal = 0;
+            if (result === 'pass') scoreVal = 2;
+            else if (result === 'na') scoreVal = 'N/A';
+            scores[itemId] = scoreVal;
+            document.getElementById(`score_${itemId}`).innerText = scoreVal;
+            const tdBefore = document.getElementById(`td_fix_before_${itemId}`);
+            const tdLater = document.getElementById(`td_fix_later_${itemId}`);
+            const radioBefore = document.getElementById(`fix_before_${itemId}`);
+            const radioLater = document.getElementById(`fix_later_${itemId}`);
+            if (result === 'fail') {
+                tdBefore.classList.remove('opacity-30'); tdBefore.classList.add('cursor-pointer', 'hover:bg-yellow-50');
+                tdLater.classList.remove('opacity-30'); tdLater.classList.add('cursor-pointer', 'hover:bg-yellow-50');
+                radioBefore.disabled = false; radioLater.disabled = false;
+            } else {
+                tdBefore.classList.add('opacity-30'); tdBefore.classList.remove('cursor-pointer', 'hover:bg-yellow-50');
+                tdLater.classList.add('opacity-30'); tdLater.classList.remove('cursor-pointer', 'hover:bg-yellow-50');
+                radioBefore.disabled = true; radioLater.disabled = true;
+                radioBefore.checked = false; radioLater.checked = false;
+                delete actions[itemId];
+            }
+            updateScores(groupId);
+        };
+
+        window.handleActionChange = function(itemId, action) {
+            if (results[itemId] !== 'fail') return;
+            actions[itemId] = action;
+            document.getElementById(`fix_before_${itemId}`).checked = (action === 'fix_before');
+            document.getElementById(`fix_later_${itemId}`).checked = (action === 'fix_later');
+        };
+
+        function updateScores(changedGroupId) {
+            const groupItems = checklistData.find(g => g.groupId === changedGroupId).items;
+            let groupScore = 0;
+            groupItems.forEach(item => { if (typeof scores[item.id] === 'number') groupScore += scores[item.id]; });
+            document.getElementById(`group_score_${changedGroupId}`).innerText = groupScore;
+            document.getElementById(`sum_group_score_${changedGroupId}`).innerText = groupScore;
+            let totalScore = 0;
+            for (const key in scores) { if (typeof scores[key] === 'number') totalScore += scores[key]; }
+            document.getElementById('total_score_main').innerText = totalScore;
+            document.getElementById('total_score_summary').innerText = totalScore;
+        }
+
+        window.submitToGoogleSheet = function() {
+            const btn = document.getElementById('btn-submit');
+            btn.innerHTML = '<i data-lucide="loader-2" class="w-5 h-5 animate-spin"></i> กำลังบันทึก...';
+            btn.disabled = true;
+            lucide.createIcons();
+            const headerForm = document.getElementById('header-form');
+            const formData = new FormData(headerForm);
+            const dataObj = Object.fromEntries(formData.entries());
+            dataObj.comments = document.getElementById('comments').value;
+            dataObj.totalScore = document.getElementById('total_score_main').innerText;
+            dataObj.checklistResults = JSON.stringify(results);
+            dataObj.checklistActions = JSON.stringify(actions);
+            fetch(GOOGLE_SCRIPT_URL, {
+                method: 'POST',
+                mode: 'no-cors',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(dataObj)
+            })
+            .then(() => showNotification('บันทึกข้อมูลลง Google Sheet สำเร็จแล้ว!'))
+            .catch(() => showNotification('เกิดข้อผิดพลาดในการบันทึกข้อมูล', true))
+            .finally(() => {
+                btn.innerHTML = '<i data-lucide="save" class="w-5 h-5"></i> บันทึกลง Google Sheet';
+                btn.disabled = false;
+                lucide.createIcons();
+            });
+        };
+
+        async function fetchWithRetry(url, options, retries = 5) {
+            const delays = [1000, 2000, 4000, 8000, 16000];
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                    return await response.json();
+                } catch (e) {
+                    if (i === retries - 1) throw e;
+                    await new Promise(res => setTimeout(res, delays[i]));
+                }
+            }
+        }
+
+        window.analyzeWithGemini = async function() {
+            const section = document.getElementById('ai-analysis-section');
+            const loading = document.getElementById('ai-loading');
+            const content = document.getElementById('ai-content');
+            const errorDiv = document.getElementById('ai-error');
+            const btnAi = document.getElementById('btn-ai');
+            const busNo = document.getElementById('busNumber').value || "ไม่ระบุ";
+            const license = document.getElementById('licensePlate').value || "ไม่ระบุ";
+            const totalScore = document.getElementById('total_score_main').innerText;
+            const comments = document.getElementById('comments').value;
+
+            let failedItemsInfo = [];
+            checklistData.forEach(group => {
+                group.items.forEach(item => {
+                    if (results[item.id] === 'fail') {
+                        const actionText = actions[item.id] === 'fix_before' ? 'ต้องแก้ไขก่อนเดินทาง' : 
+                                          (actions[item.id] === 'fix_later' ? 'อนุโลมให้กลับมาแก้ไข' : 'ยังไม่ระบุการดำเนินการ');
+                        failedItemsInfo.push(`- ข้อ ${item.id} ${item.name} (${actionText})`);
+                    }
+                });
+            });
+
+            if (Object.keys(results).length === 0) {
+                showNotification("กรุณาทำรายการตรวจรถอย่างน้อย 1 รายการก่อนให้ AI วิเคราะห์", true);
+                return;
+            }
+
+            section.classList.remove('hidden');
+            loading.classList.remove('hidden');
+            content.innerHTML = '';
+            errorDiv.classList.add('hidden');
+            btnAi.disabled = true;
+
+            const promptText = `
+คุณคือหัวหน้าผู้เชี่ยวชาญด้านความปลอดภัยและบำรุงรักษายานพาหนะ (Fleet Maintenance Expert)
+โปรดวิเคราะห์ผลการตรวจสภาพรถโดยสาร และสรุปแนวทางการแก้ไขอย่างมืออาชีพด้วยข้อความที่กระชับ อ่านง่าย (ภาษาไทย)
+ข้อมูลรถ: หมายเลขรถ ${busNo} (ทะเบียน ${license})
+คะแนนความสมบูรณ์ที่ตรวจได้: ${totalScore} คะแนน
+รายการที่ตรวจ "ไม่ผ่าน" มีดังนี้:
+${failedItemsInfo.length > 0 ? failedItemsInfo.join('\n') : "ไม่มี (รถสมบูรณ์ดีมาก)"}
+ข้อเสนอแนะเพิ่มเติมจากผู้ตรวจ: ${comments || "ไม่มี"}
+            `;
+
+            try {
+                const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+                const payload = {
+                    contents: [{ parts: [{ text: promptText }] }],
+                    systemInstruction: { parts: [{ text: "You are an expert fleet manager. Always respond in Thai." }] }
+                };
+                const result = await fetchWithRetry(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (result.candidates?.[0]?.content?.parts?.[0]?.text) {
+                    content.innerHTML = marked.parse(result.candidates[0].content.parts[0].text);
+                    showNotification("AI ทำการวิเคราะห์ข้อมูลสำเร็จแล้ว");
+                } else {
+                    throw new Error("ไม่สามารถอ่านผลลัพธ์จาก AI ได้");
+                }
+            } catch (error) {
+                errorDiv.innerText = "ขออภัย เกิดข้อผิดพลาดในการเชื่อมต่อกับระบบ AI: " + error.message;
+                errorDiv.classList.remove('hidden');
+            } finally {
+                loading.classList.add('hidden');
+                btnAi.disabled = false;
+            }
+        };
+
+        window.onload = function() {
+            setupDateTimeDefaults();
+            renderFormFields();
+            renderTables();
+        };
+    </script>
+</body>
+</html>
